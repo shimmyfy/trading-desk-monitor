@@ -1,7 +1,7 @@
 # Trading Desk Monitor
 Trading desk simulator with risk limits, PE alerts and live P&L
 
-Insightful and offline trading desk simulator that blocks risky trades before I make them. Live news shocks, PE alerts and hard exposure limits on a $20m book.
+An offline trading desk simulator that blocks risky trades before I make them. Live news shocks, PE alerts and hard exposure limits on a $20m book.
 
 **[▶ Open the live demo](https://shimmyfy.github.io/trading-desk-monitor)**
 
