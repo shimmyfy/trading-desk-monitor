@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading Desk Monitor — Offline Simulator</title>
+<style>
+:root {
+  --page: #e9dfce; --panel: #f8f3ea; --panel-2: #fffaf2; 
+  --maroon: #6f2233; --maroon-deep: #571726; --brown: #a9805f; 
+  --pink: #ead7d3; --pink-line: #e0c9c3; --ink: #2b211c; --muted: #8a7a6c;
+  --border: #dccdb4; --line: #e5dac6; --buy: #2f3e6b; --sell: #a0491e; --twoway: #7a6c5d;
+  --green: #386b4b; --red: #9b3b32; --shadow: 0 10px 28px rgba(67,44,30,.08);
+  --serif: "New York", Georgia, "Times New Roman", serif; 
+  --mono: "SF Mono", "Menlo", "Consolas", "Liberation Mono", monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--page); color: var(--ink); font-family: var(--sans); line-height: 1.4; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; }
+button { cursor: pointer; transition: all 0.2s ease; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--maroon); outline-offset: 2px; }
+
+/* HEADER */
+header { background: linear-gradient(180deg, var(--maroon), var(--maroon-deep)); color: #f4e9e0; padding: 15px 28px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--brown); position: sticky; top: 0; z-index: 30; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+.brand h1 { margin: 0; font-family: var(--serif); font-size: 21px; font-weight: 600; letter-spacing: 0.4px; }
+.brand p { margin: 3px 0 0; font-size: 12px; color: #d9bfb6; letter-spacing: 0.3px; }
+.session { display: flex; align-items: center; gap: 18px; }
+.clock { text-align: right; font-family: var(--mono); }
+.clock .lbl { font-size: 9px; letter-spacing: 1.5px; color: #d0a9a1; }
+.clock .t { font-size: 17px; color: #f4e9e0; font-variant-numeric: tabular-nums; }
+.status { display: flex; align-items: center; gap: 7px; font-size: 11px; color: #ead7d3; font-weight: 600; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: #b9d1b5; box-shadow: 0 0 0 3px rgba(185,209,181,.13); }
+.status.paused .status-dot { background: #d8b071; box-shadow: 0 0 0 3px rgba(216,176,113,.13); }
+
+.wrap { max-width: 1320px; margin: 0 auto; padding: 18px 28px 70px; }
+
+/* NEWS */
+.newsbar { position: relative; background: var(--panel); border: 1px solid var(--border); border-left: 5px solid var(--maroon); border-radius: 6px; padding: 14px 18px; margin-bottom: 14px; box-shadow: var(--shadow); }
+.newshead { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; }
+.newstag { font-size: 10px; font-weight: 800; letter-spacing: 0.8px; padding: 3px 9px; border-radius: 3px; color: #f4e9e0; background: var(--maroon); }
+.newstag.good { background: var(--buy); } .newstag.bad { background: var(--sell); } .newstag.market { background: var(--maroon); }
+.newstime { font-family: var(--mono); font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.news-actions { margin-left: auto; display: flex; gap: 7px; }
+.ghost-btn, .primary-btn { border-radius: 4px; padding: 6px 10px; font-size: 11px; font-weight: 700; }
+.ghost-btn { color: var(--maroon); background: transparent; border: 1px solid var(--border); }
+.ghost-btn:hover { background: var(--pink); }
+.primary-btn { color: #fff7f1; background: var(--maroon); border: 1px solid var(--maroon); }
+.primary-btn:hover { background: var(--maroon-deep); }
+.newstext { font-family: var(--serif); font-size: 17px; color: var(--ink); line-height: 1.35; }
+.newstickers { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-family: var(--mono); font-size: 10.5px; background: var(--pink); border: 1px solid var(--pink-line); color: var(--maroon); padding: 2px 7px; border-radius: 3px; font-weight: 600; }
+.histpanel { position: absolute; right: 18px; top: 54px; width: min(390px, calc(100vw - 60px)); max-height: 430px; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 5px; box-shadow: 0 14px 34px rgba(43,33,28,.2); padding: 8px; z-index: 40; }
+.histpanel h4 { margin: 6px 8px 8px; font-family: var(--serif); font-size: 13px; color: var(--maroon); }
+.hitem { padding: 9px 8px; border-top: 1px solid var(--line); font-size: 12px; }
+.hitem .hmeta { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-bottom: 3px; display: flex; gap: 8px; align-items: center; }
+.hdot { width: 7px; height: 7px; border-radius: 2px; display: inline-block; background: var(--maroon); }
+.hdot.good { background: var(--buy); } .hdot.bad { background: var(--sell); }
+
+/* CONTROLS */
+.controls { display: grid; grid-template-columns: repeat(3, minmax(150px, 1fr)) auto; gap: 10px; align-items: end; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; margin-bottom: 14px; box-shadow: var(--shadow); }
+.ctrl { display: flex; flex-direction: column; gap: 4px; }
+.ctrl label { font-size: 10px; color: var(--muted); letter-spacing: 0.35px; font-weight: 600; }
+.ctrl input { width: 100%; padding: 8px 9px; border: 1px solid var(--border); border-radius: 4px; font-family: var(--mono); font-size: 12px; color: var(--ink); background: #fffdf8; }
+.ctrl input:focus { border-color: var(--maroon); box-shadow: 0 0 0 2px var(--pink); }
+.control-actions { display: flex; gap: 7px; }
+.control-actions button { white-space: nowrap; }
+
+/* DESK SUMMARY & TITLES */
+.desk-strip { display: grid; grid-template-columns: 1.2fr repeat(4, 1fr); gap: 10px; margin-bottom: 22px; }
+.metric { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; box-shadow: 0 4px 14px rgba(67,44,30,.05); }
+.metric .ml { font-size: 9px; color: var(--muted); letter-spacing: 0.9px; text-transform: uppercase; font-weight: 700; }
+.metric .mv { margin-top: 3px; font-family: var(--mono); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.metric .ms { margin-top: 1px; font-size: 10px; color: var(--muted); }
+.sec-title { display: flex; align-items: center; gap: 10px; margin: 0 2px 10px; }
+.sec-title::before { content: ""; width: 4px; height: 16px; background: var(--maroon); border-radius: 1px; }
+.sec-title span { font-family: var(--serif); font-size: 15px; font-weight: 600; color: var(--maroon); }
+.section-note { margin: -4px 0 12px 16px; color: var(--muted); font-size: 11px; }
+
+/* RISK */
+.risk { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 15px 13px; margin-bottom: 22px; box-shadow: var(--shadow); }
+.risk-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+.risk .rrow { padding: 10px 10px; border-right: 1px solid var(--line); }
+.risk .rrow:last-child { border-right: none; }
+.rk { display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
+.rv { display: block; margin-top: 2px; font-family: var(--mono); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--maroon); }
+.risk .note { margin: 8px 10px 0; font-size: 10.5px; color: var(--muted); font-style: italic; }
+
+/* ASSETS GRID */
+.grid-big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 22px; }
+.asset { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 12px 13px 11px; transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s; box-shadow: 0 4px 14px rgba(67,44,30,.04); display: flex; flex-direction: column; }
+.asset:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: #c9b49b; }
+.asset.flagged { border: 2px solid var(--maroon); padding: 11px 12px 10px; box-shadow: 0 4px 16px rgba(111,34,51,.15); background: #fcf6ef; }
+.asset .top { display: flex; justify-content: space-between; align-items: baseline; }
+.asset .lead { display: flex; align-items: baseline; gap: 8px; }
+.rank { font-family: var(--mono); font-size: 10px; font-weight: 700; color: var(--maroon); background: var(--pink); border: 1px solid var(--pink-line); padding: 1px 6px; border-radius: 3px; }
+.tk { font-family: var(--serif); font-size: 17px; font-weight: 600; }
+.px { font-family: var(--mono); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.asset canvas { width: 100%; height: 75px; display: block; margin: 10px 0 5px; border-radius: 3px; }
+.asset-meta { display: flex; justify-content: space-between; align-items: center; min-height: 16px; }
+.move { font-family: var(--mono); font-size: 11.5px; font-weight: 700; }
+.move.up { color: var(--buy); } .move.down { color: var(--sell); } .move.neutral { color: var(--muted); }
+.flowline { display: flex; justify-content: space-between; align-items: center; margin: 3px 0 7px; }
+.flow-label { font-size: 10px; color: var(--muted); }
+.flow-pct { font-family: var(--mono); font-size: 11px; font-weight: 700; }
+.flowbar { height: 6px; background: #e5dac6; border-radius: 10px; overflow: hidden; display: flex; margin: 4px 0 8px; }
+.flow-up { background: var(--buy); height: 100%; transition: width 0.3s ease; }
+.flow-down { background: var(--sell); height: 100%; transition: width 0.3s ease; }
+.verdict { font-size: 13px; font-weight: 800; letter-spacing: 0.35px; margin: 1px 0 8px; }
+.v-buy { color: var(--buy); } .v-sell { color: var(--sell); } .v-mid { color: var(--twoway); }
+.pe-row { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 10.5px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; margin-top: auto; }
+.pe-row .val { color: var(--ink); font-weight: 600; }
+.tag { font-size: 9px; padding: 2px 7px; border-radius: 10px; background: var(--pink); color: var(--maroon); font-weight: 700; letter-spacing: 0.3px; }
+
+/* TRADING PANEL */
+.trade-layout { display: grid; grid-template-columns: 1.05fr 1.45fr; gap: 12px; margin-bottom: 22px; }
+.tradebox, .portfolio { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 14px; box-shadow: var(--shadow); }
+.tradebox h3, .portfolio h3 { margin: 0 0 10px; font-family: var(--serif); font-size: 15px; color: var(--maroon); }
+.ticket-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ticket-field { display: flex; flex-direction: column; gap: 4px; }
+.ticket-field.full { grid-column: 1 / -1; }
+.ticket-field label { font-size: 10px; color: var(--muted); font-weight: 600; }
+.ticket-field select, .ticket-field input { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: #fffdf8; color: var(--ink); font-family: var(--mono); font-size: 12px; font-weight: 600; }
+.side-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 8px; }
+.trade-btn { padding: 9px; border-radius: 4px; font-size: 12px; font-weight: 800; border: 1px solid; letter-spacing: 0.5px; }
+.buy-btn { background: #eef0f6; color: var(--buy); border-color: #c8ccda; }
+.buy-btn:hover { background: #e2e6f0; }
+.sell-btn { background: #f8ece6; color: var(--sell); border-color: #e0bdb0; }
+.sell-btn:hover { background: #f1dfd6; }
+.preview { margin-top: 10px; padding: 9px; background: var(--panel-2); border: 1px dashed var(--border); border-radius: 4px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); line-height: 1.65; }
+.preview strong { color: var(--ink); font-weight: 700; }
+
+.portfolio-head { display: flex; justify-content: space-between; gap: 10px; align-items: start; }
+.portfolio-sub { font-size: 10px; color: var(--muted); }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill { font-family: var(--mono); font-size: 10px; border: 1px solid var(--border); background: #fffdf8; border-radius: 20px; padding: 3px 7px; font-weight: 600; }
+.pnl-pos { color: var(--green); } .pnl-neg { color: var(--red); }
+.table-wrap { overflow: auto; margin-top: 9px; border: 1px solid var(--border); border-radius: 4px; }
+.pos-table { width: 100%; border-collapse: collapse; font-size: 11px; background: #fffdf8; }
+.pos-table th { text-align: left; font-size: 9px; letter-spacing: 0.6px; color: var(--muted); font-weight: 700; padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.pos-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.pos-table td:first-child { font-family: var(--serif); font-weight: 700; }
+.pos-table tr:last-child td { border-bottom: none; }
+.empty { padding: 15px; text-align: center; color: var(--muted); font-size: 11px; }
+
+/* QUOTES */
+.grid-mid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 10px; }
+.spread { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 12px; box-shadow: 0 4px 14px rgba(67,44,30,.03); }
+.spread .tk { font-size: 15px; margin-bottom: 8px; font-weight: 600; font-family: var(--serif); }
+.qrow { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; padding: 4px 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.qrow .k { font-family: var(--sans); color: var(--muted); letter-spacing: 0.3px; font-weight: 400; }
+.qrow.bid .v { color: var(--buy); } .qrow.ask .v { color: var(--maroon); }
+
+/* TOASTS */
+#toasts { position: fixed; top: 78px; right: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 60; }
+.toast { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--maroon); border-radius: 4px; padding: 10px 13px; min-width: 250px; max-width: 340px; box-shadow: 0 8px 22px rgba(43,33,28,.18); font-size: 12px; color: var(--ink); line-height: 1.4; }
+.toast b { color: var(--maroon); }
+
+/* RESPONSIVE */
+@media(max-width: 1050px) {
+  .desk-strip { grid-template-columns: repeat(4, 1fr); }
+  .desk-strip .metric:first-child { grid-column: 1 / -1; }
+  .trade-layout { grid-template-columns: 1fr; }
+  .grid-big { grid-template-columns: repeat(2, 1fr); }
+}
+@media(max-width: 820px) {
+  header { position: static; }
+  .controls { grid-template-columns: 1fr 1fr; }
+  .control-actions { grid-column: 1 / -1; }
+  .risk-grid { grid-template-columns: 1fr 1fr; }
+  .grid-mid { grid-template-columns: 1fr 1fr; }
+  .desk-strip { grid-template-columns: 1fr 1fr; }
+}
+@media(max-width: 560px) {
+  .wrap { padding: 12px 12px 50px; }
+  .grid-big, .grid-mid, .desk-strip, .controls, .risk-grid { grid-template-columns: 1fr; }
+  header { padding: 13px 15px; flex-direction: column; gap: 9px; align-items: flex-start; }
+  .session { width: 100%; justify-content: space-between; }
+  .news-actions { margin-left: 0; }
+  .newshead { flex-wrap: wrap; }
+  .control-actions { grid-column: auto; }
+  .ticket-grid { grid-template-columns: 1fr; }
+  .ticket-field.full { grid-column: auto; }
+  .risk .rrow { border-right: none; border-bottom: 1px solid var(--line); }
+  .risk .rrow:last-child { border-bottom: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>Trading Desk Monitor</h1>
+    <p>Simulated watchlist · live news, valuation and order-flow read</p>
+  </div>
+  <div class="session">
+    <div class="status" id="runStatus">
+      <span class="status-dot"></span><span id="statusText">LIVE SIMULATION</span>
+    </div>
+    <div class="clock">
+      <div class="lbl">SESSION TIME</div>
+      <div class="t" id="clock">--:--:--</div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="newsbar">
+    <div class="newshead">
+      <span class="newstag" id="newsTag">FEED</span><span class="newstime" id="newsTime"></span>
+      <div class="news-actions">
+        <button class="ghost-btn" id="histBtn">History</button>
+        <button class="primary-btn" id="newsBtn">Run headline</button>
+      </div>
+    </div>
+    <div class="newstext" id="newsText">Awaiting the first headline...</div>
+    <div class="newstickers" id="newsTickers"></div>
+    <div class="histpanel" id="histPanel" hidden></div>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl"><label for="thr">Undervalued alert (% below benchmark PE)</label><input id="thr" type="number" value="10" min="0" step="1"></div>
+    <div class="ctrl"><label for="spr">Quote spread (% each side)</label><input id="spr" type="number" value="0.30" min="0" step="0.01"></div>
+    <div class="ctrl"><label for="cap">Fund capital ($)</label><input id="cap" type="number" value="20000000" min="0" step="100000"></div>
+    <div class="control-actions">
+      <button class="ghost-btn" id="pauseBtn">Pause</button>
+      <button class="ghost-btn" id="resetBtn">Reset desk</button>
+    </div>
+  </div>
+
+  <div class="desk-strip" id="deskStrip"></div>
+
+  <div class="sec-title"><span>Position and exposure limits</span></div>
+  <div class="risk" id="risk"></div>
+
+  <div class="sec-title"><span>Price, PE and order-flow read · news-hit names float to the top</span></div>
+  <div class="section-note">The market engine and supplied news feed are unchanged; this layer makes the information easier to interpret and trade.</div>
+  <div class="grid-big" id="gridBig"></div>
+
+  <div class="sec-title"><span>Trading simulator</span></div>
+  <div class="trade-layout">
+    <div class="tradebox">
+      <h3>Order ticket</h3>
+      <div class="ticket-grid">
+        <div class="ticket-field"><label for="tradeAsset">Instrument</label><select id="tradeAsset"></select></div>
+        <div class="ticket-field"><label for="tradeQty">Quantity</label><input id="tradeQty" type="number" value="100" min="1" step="1"></div>
+        <div class="ticket-field full">
+          <label>Execution</label>
+          <div class="side-buttons">
+            <button class="trade-btn buy-btn" id="buyBtn">BUY AT ASK</button>
+            <button class="trade-btn sell-btn" id="sellBtn">SELL AT BID</button>
+          </div>
+        </div>
+      </div>
+      <div class="preview" id="tradePreview">Select an instrument to preview the order.</div>
+    </div>
+    <div class="portfolio">
+      <div class="portfolio-head">
+        <div>
+          <h3>Portfolio & P&amp;L</h3>
+          <div class="portfolio-sub">Trades execute against the displayed indicative bid/ask. Market simulation remains separate.</div>
+        </div>
+        <div class="pills" id="portfolioPills"></div>
+      </div>
+      <div class="table-wrap">
+        <table class="pos-table">
+          <thead><tr><th>Instrument</th><th>Position</th><th>Avg entry</th><th>Mark</th><th>Unreal. P&amp;L</th><th>Exposure</th></tr></thead>
+          <tbody id="positionsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec-title"><span>Indicative client quotes</span></div>
+  <div class="grid-mid" id="gridMid"></div>
+</div>
+<div id="toasts"></div>
+
+<script>
+(function() {
+  "use strict";
+
+  var NEWS = [
+    {text:"AI optimism sparks a broad tech rally; the NASDAQ leads gains.", tag:"good", moves:{NASDAQ:[1,3,8],MSFT:[1,2,7],TSLA:[1,2,7]}},
+    {text:"The central bank surprises markets with a rate hike; growth stocks slide.", tag:"bad", moves:{NASDAQ:[-1,3,9],MSFT:[-1,2,8],TSLA:[-1,3,10]}},
+    {text:"Recession fears grip markets; investors rotate into gold.", tag:"market", moves:{Gold:[1,3,12],NASDAQ:[-1,2,7],MSFT:[-1,2,6],TSLA:[-1,3,8],VW:[-1,3,8],BP:[-1,2,7]}},
+    {text:"Credit markets seize up on global financial crisis fears; a haven bid lifts gold.", tag:"market", moves:{Gold:[1,10,25],NASDAQ:[-1,10,25],MSFT:[-1,10,25],TSLA:[-1,20,50],VW:[-1,20,45],BP:[-1,12,30]}},
+    {text:"Oil prices tumble on a supply glut; BP comes under pressure.", tag:"bad", moves:{BP:[-1,5,15]}},
+    {text:"Crude jumps on a supply disruption; energy names rally and BP climbs.", tag:"good", moves:{BP:[1,5,15]}},
+    {text:"New import tariffs on autos are announced; Volkswagen and Tesla are hit.", tag:"bad", moves:{VW:[-1,4,12],TSLA:[-1,4,12]}},
+    {text:"Record quarterly EV sales lift automakers; Tesla and VW jump.", tag:"good", moves:{TSLA:[1,4,12],VW:[1,4,12]}},
+    {text:"Blowout cloud earnings send Microsoft sharply higher.", tag:"good", moves:{MSFT:[1,4,10]}},
+    {text:"An emissions compliance probe is reopened; Volkswagen slumps.", tag:"bad", moves:{VW:[-1,8,20]}},
+    {text:"A regulator opens a probe into a BP refinery outage.", tag:"bad", moves:{BP:[-1,5,15]}},
+    {text:"Risk appetite returns; gold retreats as equities firm.", tag:"market", moves:{Gold:[-1,3,10],NASDAQ:[1,1,5],MSFT:[1,1,4]}},
+    {text:"An antitrust crackdown weighs on big tech.", tag:"bad", moves:{MSFT:[-1,3,9],NASDAQ:[-1,2,7]}},
+    {text:"Cooler inflation data fuels a broad relief rally.", tag:"good", moves:{NASDAQ:[1,2,7],MSFT:[1,2,6],TSLA:[1,2,7]}},
+    {text:"A large vehicle recall is announced; Tesla shares drop.", tag:"bad", moves:{TSLA:[-1,5,15]}}
+  ];
+
+  var assets = [
+    {t:"TSLA", price:250, eps:3.5, benchPE:70, commodity:false},
+    {t:"MSFT", price:420, eps:11.8, benchPE:35, commodity:false},
+    {t:"NASDAQ", price:19500, eps:650, benchPE:30, commodity:false},
+    {t:"BP", price:35, eps:4.2, benchPE:8, commodity:false},
+    {t:"VW", price:110, eps:22, benchPE:5, commodity:false},
+    {t:"Gold", price:2400, eps:null, benchPE:null, commodity:true}
+  ];
+  
+  var byT = {};
+  assets.forEach(function(a) {
+    a.hist = [a.price]; a.upProb = 0.5; a.alerted = false; a.ticks = []; a.share = 50; a.affected = false; a.newsRef = null; byT[a.t] = a;
+  });
+
+  var TICK_MS = 1500, MAX_HIST = 80, WINDOW = 20, NEWS_MS = 15000; // Accelerated news cycle for presentations
+  var els = {}, lastOrderKey = "", history = [], lastEv = null, paused = false, newsTimer = null, stepTimer = null;
+  var portfolio = {cash: 20000000, positions: {}};
+
+  function fmtPx(v) { return v.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function fmtMoney(v) { return "$" + Math.round(v).toLocaleString("en-US"); }
+  function fmtSigned(v) { return (v >= 0 ? "+" : "-") + "$" + Math.abs(Math.round(v)).toLocaleString("en-US"); }
+  function buyShare(a) { if(!a.ticks.length) return 50; var s = 0; for(var i=0; i<a.ticks.length; i++) s+=a.ticks[i]; return s/a.ticks.length*100; }
+  function verdict(p) {
+    if(p >= 70) return {label: "REAL BUYING PRESSURE", cls: "v-buy"};
+    if(p >= 60) return {label: "BETTER BUYERS", cls: "v-buy"};
+    if(p >= 40) return {label: "TWO-WAY", cls: "v-mid"};
+    if(p >= 30) return {label: "BETTER SELLERS", cls: "v-sell"};
+    return {label: "REAL SELLING PRESSURE", cls: "v-sell"};
+  }
+  function quote(a) {
+    var spr = parseFloat(document.getElementById("spr").value) || 0;
+    return {mid: a.price, bid: a.price * (1 - spr/100), ask: a.price * (1 + spr/100)};
+  }
+
+  var gridBig = document.getElementById("gridBig"), gridMid = document.getElementById("gridMid");
+  assets.forEach(function(a) {
+    var p = document.createElement("div"); p.className = "asset";
+    p.innerHTML = '<div class="top"><div class="lead"><span class="rank" data-rank></span><span class="tk">'+a.t+'</span></div><span class="px" data-px></span></div><canvas></canvas><div class="asset-meta"><div class="move neutral" data-move></div><div class="flow-pct" data-flow-pct>50%</div></div><div class="flowbar"><div class="flow-up" data-flow-up></div><div class="flow-down" data-flow-down></div></div><div class="verdict" data-verdict></div><div class="pe-row"><span data-pe></span><span class="tag" data-tag></span></div>';
+    gridBig.appendChild(p);
+    
+    var sp = document.createElement("div"); sp.className = "spread";
+    sp.innerHTML = '<div class="tk">'+a.t+'</div><div class="qrow"><span class="k">Mid</span><span class="v" data-mid></span></div><div class="qrow bid"><span class="k">Bid</span><span class="v" data-bid></span></div><div class="qrow ask"><span class="k">Ask</span><span class="v" data-ask></span></div>';
+    gridMid.appendChild(sp);
+    
+    els[a.t] = {
+      panel: p, spreadPanel: sp, rank: p.querySelector("[data-rank]"), px: p.querySelector("[data-px]"),
+      move: p.querySelector("[data-move]"), flowPct: p.querySelector("[data-flow-pct]"), 
+      flowUp: p.querySelector("[data-flow-up]"), flowDown: p.querySelector("[data-flow-down]"), 
+      verdict: p.querySelector("[data-verdict]"), pe: p.querySelector("[data-pe]"), tag: p.querySelector("[data-tag]"), 
+      canvas: p.querySelector("canvas"), mid: sp.querySelector("[data-mid]"), bid: sp.querySelector("[data-bid]"), ask: sp.querySelector("[data-ask]")
+    };
+  });
+
+  var tradeAsset = document.getElementById("tradeAsset");
+  assets.forEach(function(a) {
+    var o = document.createElement("option"); o.value = a.t; o.textContent = a.t; tradeAsset.appendChild(o);
+  });
+
+  var riskEl = document.getElementById("risk");
+  function renderRisk() {
+    var cap = parseFloat(document.getElementById("cap").value) || 0;
+    portfolio.cash = portfolio.cash === 20000000 ? cap : portfolio.cash;
+    riskEl.innerHTML = '<div class="risk-grid"><div class="rrow"><span class="rk">Fund capital</span><span class="rv">'+fmtMoney(cap)+'</span></div><div class="rrow"><span class="rk">Max single position (5% of capital)</span><span class="rv">'+fmtMoney(cap*0.05)+'</span></div><div class="rrow"><span class="rk">Max gross exposure (150% of capital)</span><span class="rv">'+fmtMoney(cap*1.5)+'</span></div><div class="rrow"><span class="rk">Max net exposure (100% of capital)</span><span class="rv">'+fmtMoney(cap*1.0)+'</span></div></div><div class="note">Conventional desk limits used as rules of thumb, not regulatory thresholds. Adjust capital to rescale.</div>';
+  }
+  document.getElementById("cap").addEventListener("input", function() { renderRisk(); renderPortfolio(); });
+  renderRisk();
+
+  function drawSpark(a) {
+    var c = els[a.t].canvas, ratio = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    if(!w || !h) return;
+    if(c.width !== w * ratio) { c.width = w * ratio; c.height = h * ratio; }
+    
+    var ctx = c.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    
+    var d = a.hist, min = Math.min.apply(null, d), max = Math.max.apply(null, d), pad = (max - min) * 0.15 || 1;
+    min -= pad; max += pad;
+    var sx = w / (Math.max(d.length - 1, 1));
+    
+    ctx.beginPath();
+    d.forEach(function(v, i) {
+      var x = i * sx, y = h - ((v - min) / (max - min)) * h;
+      if(i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    
+    // Dynamic styling for affected assets
+    var activeColor = a.affected ? "#9b3b32" : "#a9805f";
+    ctx.strokeStyle = activeColor;
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+
+    // Subtle professional gradient fill beneath sparklines
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    
+    var grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, a.affected ? "rgba(155, 59, 50, 0.25)" : "rgba(169, 128, 95, 0.25)");
+    grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+
+  function toast(html) {
+    var b = document.createElement("div"); b.className = "toast"; b.innerHTML = html; 
+    document.getElementById("toasts").appendChild(b);
+    setTimeout(function() {
+      b.style.transition = "opacity 0.4s"; b.style.opacity = "0";
+      setTimeout(function() { b.remove(); }, 400);
+    }, 5200);
+  }
+
+  var newsTag = document.getElementById("newsTag"), newsTime = document.getElementById("newsTime"), newsText = document.getElementById("newsText"), newsTickers = document.getElementById("newsTickers"), histPanel = document.getElementById("histPanel");
+  var tagWord = {good:"GOOD NEWS", bad:"BAD NEWS", market:"MARKET WIDE"};
+  
+  function renderNews(n) {
+    newsTag.textContent = tagWord[n.tag]; newsTag.className = "newstag " + n.tag;
+    newsTime.textContent = n.time; newsText.textContent = n.text;
+    newsTickers.innerHTML = n.tickers.map(function(t) { return '<span class="chip">'+t+'</span>'; }).join("");
+  }
+  
+  function renderHistory() {
+    histPanel.innerHTML = '<h4>Recent headlines</h4>' + history.map(function(n) {
+      return '<div class="hitem"><div class="hmeta"><span class="hdot '+n.tag+'"></span>'+n.time+' · '+tagWord[n.tag]+' · '+n.tickers.join(", ")+'</div>'+n.text+'</div>';
+    }).join("");
+  }
+  
+  document.getElementById("histBtn").addEventListener("click", function() {
+    if(histPanel.hasAttribute("hidden")) { renderHistory(); histPanel.removeAttribute("hidden"); } 
+    else histPanel.setAttribute("hidden", "");
+  });
+
+  function fireNews() {
+    assets.forEach(function(a) { a.affected = false; a.newsRef = null; a.upProb = 0.5; });
+    var ev; do { ev = NEWS[Math.floor(Math.random() * NEWS.length)]; } while (ev === lastEv && NEWS.length > 1);
+    lastEv = ev; var tickers = [];
+    
+    for(var tk in ev.moves) {
+      var a = byT[tk]; if(!a) continue;
+      var m = ev.moves[tk], pct = m[1] + Math.random() * (m[2] - m[1]), signed = m[0] * pct;
+      a.newsRef = a.price; a.price *= (1 + signed/100); a.hist.push(a.price);
+      if(a.hist.length > MAX_HIST) a.hist.shift();
+      a.ticks.push(m[0] > 0 ? 1 : 0);
+      if(a.ticks.length > WINDOW) a.ticks.shift();
+      a.affected = true; a.upProb = m[0] > 0 ? 0.66 : 0.34; tickers.push(tk);
+    }
+    
+    var n = {text: ev.text, tag: ev.tag, tickers: tickers, time: new Date().toLocaleTimeString("en-GB")};
+    history.unshift(n); if(history.length > 5) history.pop();
+    if(!histPanel.hasAttribute("hidden")) renderHistory();
+    renderNews(n); toast('<b>NEWS</b> ' + n.text);
+    update();
+  }
+
+  function step() {
+    if(paused) return;
+    assets.forEach(function(a) {
+      var up = Math.random() < a.upProb, mag = Math.random() * 0.005;
+      a.price *= (1 + (up ? mag : -mag)); a.hist.push(a.price);
+      if(a.hist.length > MAX_HIST) a.hist.shift();
+      a.ticks.push(up ? 1 : 0); if(a.ticks.length > WINDOW) a.ticks.shift();
+    });
+    update();
+  }
+
+  function portfolioStats() {
+    var gross = 0, net = 0, unreal = 0;
+    assets.forEach(function(a) {
+      var p = portfolio.positions[a.t] || {qty: 0, cost: 0};
+      gross += Math.abs(p.qty * a.price); net += p.qty * a.price; unreal += p.qty * a.price - p.cost;
+    });
+    var cap = parseFloat(document.getElementById("cap").value) || 0;
+    return {gross: gross, net: net, unreal: unreal, cash: portfolio.cash, capital: cap};
+  }
+  
+  function renderPortfolio() {
+    var s = portfolioStats(), pills = document.getElementById("portfolioPills");
+    pills.innerHTML = '<span class="pill">Cash '+fmtMoney(s.cash)+'</span><span class="pill">Gross '+fmtMoney(s.gross)+'</span><span class="pill">Net '+fmtSigned(s.net)+'</span><span class="pill '+(s.unreal>=0?'pnl-pos':'pnl-neg')+'">Unreal. P&amp;L '+fmtSigned(s.unreal)+'</span>';
+    
+    var body = document.getElementById("positionsBody"), rows = [];
+    assets.forEach(function(a) {
+      var p = portfolio.positions[a.t] || {qty: 0, cost: 0}; if(!p.qty) return;
+      var mark = p.qty * a.price, pl = mark - p.cost;
+      rows.push('<tr><td>'+a.t+'</td><td>'+p.qty.toLocaleString()+"</td><td>"+fmtPx(p.cost/Math.abs(p.qty))+"</td><td>"+fmtPx(a.price)+"</td><td class='"+(pl>=0?'pnl-pos':'pnl-neg')+"'>"+fmtSigned(pl)+"</td><td>"+fmtMoney(Math.abs(mark))+"</td></tr>");
+    });
+    body.innerHTML = rows.length ? rows.join("") : '<tr><td colspan="6" class="empty">No open positions. Use the order ticket to trade the simulation.</td></tr>';
+  }
+  
+  function previewTrade() {
+    var a = byT[tradeAsset.value], qty = Math.max(1, parseInt(document.getElementById("tradeQty").value) || 1), q = quote(a), p = portfolio.positions[a.t] || {qty:0, cost:0};
+    document.getElementById("tradePreview").innerHTML = '<strong>'+a.t+'</strong> · '+qty.toLocaleString()+' units · Buy at <strong>'+fmtPx(q.ask)+'</strong> · Sell at <strong>'+fmtPx(q.bid)+'</strong><br>Current position: <strong>'+p.qty.toLocaleString()+'</strong> · Current mid: <strong>'+fmtPx(q.mid)+'</strong>';
+  }
+  
+  function execute(side) {
+    var a = byT[tradeAsset.value], qty = Math.max(1, parseInt(document.getElementById("tradeQty").value) || 1), q = quote(a), price = side === "buy" ? q.ask : q.bid, p = portfolio.positions[a.t] || {qty:0, cost:0};
+    
+    if(side === "sell" && qty > Math.max(0, p.qty)) { toast('<b>ORDER REJECTED</b> Sell quantity exceeds the current long position.'); return; }
+    var cap = parseFloat(document.getElementById("cap").value) || 0, maxSingle = cap * 0.05, maxGross = cap * 1.5, maxNet = cap;
+    if(side === "buy" && portfolio.cash < qty * price) { toast('<b>ORDER REJECTED</b> Insufficient simulated cash.'); return; }
+    
+    var newQty = p.qty + (side === "buy" ? qty : -qty), newCost = p.cost + (side === "buy" ? qty * price : -qty * (p.qty ? p.cost/p.qty : price));
+    var gross = 0, net = 0;
+    assets.forEach(function(x) { var pp = x.t === a.t ? newQty : (portfolio.positions[x.t] || {qty:0}).qty; gross += Math.abs(pp * x.price); net += pp * x.price; });
+    
+    if(Math.abs(newQty * a.price) > maxSingle + 0.01) { toast('<b>ORDER REJECTED</b> Single-position limit is '+fmtMoney(maxSingle)+'.'); return; }
+    if(gross > maxGross + 0.01 || Math.abs(net) > maxNet + 0.01) { toast('<b>ORDER REJECTED</b> Exposure limit would be exceeded.'); return; }
+    
+    if(side === "buy") { portfolio.cash -= qty * price; } else { portfolio.cash += qty * price; }
+    if(newQty === 0) delete portfolio.positions[a.t]; else portfolio.positions[a.t] = {qty: newQty, cost: newCost};
+    
+    toast('<b>TRADE</b> ' + side.toUpperCase() + ' ' + qty.toLocaleString() + ' ' + a.t + ' @ ' + fmtPx(price));
+    renderPortfolio(); previewTrade();
+  }
+  
+  document.getElementById("buyBtn").addEventListener("click", function(){execute("buy")});
+  document.getElementById("sellBtn").addEventListener("click", function(){execute("sell")});
+  tradeAsset.addEventListener("change", previewTrade);
+  document.getElementById("tradeQty").addEventListener("input", previewTrade);
+  
+  document.getElementById("newsBtn").addEventListener("click", function(){
+      clearInterval(newsTimer);
+      fireNews();
+      newsTimer = setInterval(fireNews, NEWS_MS);
+  });
+
+  function updateDeskStrip() {
+    var s = portfolioStats(), affected = assets.filter(function(a) { return a.affected }).length;
+    document.getElementById("deskStrip").innerHTML = '<div class="metric"><div class="ml">Desk status</div><div class="mv">'+(paused?'PAUSED':'RUNNING')+'</div><div class="ms">Offline · self-contained simulation</div></div><div class="metric"><div class="ml">News-hit names</div><div class="mv">'+affected+' / '+assets.length+'</div><div class="ms">Current headline impact</div></div><div class="metric"><div class="ml">Gross exposure</div><div class="mv">'+fmtMoney(s.gross)+'</div><div class="ms">Limit '+fmtMoney(s.capital*1.5)+'</div></div><div class="metric"><div class="ml">Net exposure</div><div class="mv">'+fmtSigned(s.net)+'</div><div class="ms">Limit ±'+fmtMoney(s.capital)+'</div></div><div class="metric"><div class="ml">Unrealised P&amp;L</div><div class="mv '+(s.unreal>=0?'pnl-pos':'pnl-neg')+'">'+fmtSigned(s.unreal)+'</div><div class="ms">Marked to current mid</div></div>';
+  }
+
+  function sortGrids() {
+    // Dynamic sorting: News-hit assets float to the top
+    var sorted = assets.slice().sort(function(a, b) {
+      if(a.affected && !b.affected) return -1;
+      if(!a.affected && b.affected) return 1;
+      return a.t.localeCompare(b.t);
+    });
+
+    sorted.forEach(function(a, i) {
+      var e = els[a.t];
+      e.rank.textContent = i + 1;
+      gridBig.appendChild(e.panel); 
+      gridMid.appendChild(e.spreadPanel); 
+    });
+  }
+
+  function update() {
+    var thr = parseFloat(document.getElementById("thr").value) || 0;
+    
+    assets.forEach(function(a) {
+      var e = els[a.t]; e.px.textContent = fmtPx(a.price);
+      e.panel.className = "asset" + (a.affected ? " flagged" : "");
+      
+      if(a.affected && a.newsRef) {
+        var mv = (a.price / a.newsRef - 1) * 100;
+        e.move.textContent = (mv >= 0 ? "▲ +" : "▼ ") + mv.toFixed(1) + "% since news";
+        e.move.className = "move " + (mv >= 0 ? "up" : "down");
+      } else {
+        e.move.textContent = ""; e.move.className = "move neutral";
+      }
+      
+      a.share = buyShare(a); var vd = verdict(a.share);
+      e.flowPct.textContent = a.share.toFixed(0) + "% buying";
+      e.flowUp.style.width = a.share + "%"; e.flowDown.style.width = (100 - a.share) + "%";
+      e.verdict.textContent = vd.label; e.verdict.className = "verdict " + vd.cls;
+      
+      if(a.commodity) {
+        e.pe.innerHTML = 'PE <span class="val">n/a</span> · commodity'; e.tag.textContent = "";
+      } else {
+        var pe = a.price / a.eps, trig = a.benchPE * (1 - thr / 100);
+        e.pe.innerHTML = 'PE <span class="val">' + pe.toFixed(1) + '</span> · benchmark ' + a.benchPE;
+        if(pe < trig) {
+          e.tag.textContent = "undervalued";
+          if(!a.alerted) {
+            a.alerted = true;
+            toast('<b>' + a.t + '</b> looks undervalued: PE ' + pe.toFixed(1) + ' vs benchmark ' + a.benchPE + ' (more than ' + thr + '% below).');
+          }
+        } else {
+          e.tag.textContent = ""; a.alerted = false;
+        }
+      }
+      
+      var q = quote(a);
+      e.mid.textContent = fmtPx(q.mid);
+      e.bid.textContent = fmtPx(q.bid);
+      e.ask.textContent = fmtPx(q.ask);
+      
+      drawSpark(a);
+    });
+    
+    sortGrids();
+    updateDeskStrip();
+  }
+
+  // --- Clock & Session Controls ---
+  function updateClock() {
+    document.getElementById("clock").textContent = new Date().toLocaleTimeString("en-GB");
+  }
+  
+  document.getElementById("pauseBtn").addEventListener("click", function() {
+    paused = !paused;
+    this.textContent = paused ? "Resume" : "Pause";
+    document.getElementById("runStatus").className = "status " + (paused ? "paused" : "");
+    document.getElementById("statusText").textContent = paused ? "SIMULATION PAUSED" : "LIVE SIMULATION";
+    updateDeskStrip();
+  });
+  
+  document.getElementById("resetBtn").addEventListener("click", function() {
+    assets.forEach(function(a) { 
+      a.price = a.hist[0]; a.hist = [a.price]; a.ticks = []; a.affected = false; a.alerted = false; 
+    });
+    portfolio = {cash: parseFloat(document.getElementById("cap").value) || 20000000, positions: {}};
+    history = [];
+    newsText.textContent = "Awaiting the first headline..."; newsTickers.innerHTML = "";
+    newsTag.textContent = "FEED"; newsTag.className = "newstag";
+    update(); renderPortfolio(); previewTrade();
+    toast("<b>SYSTEM</b> Desk reset to initial parameters.");
+  });
+
+  // --- Initialization ---
+  updateClock();
+  setInterval(updateClock, 1000);
+  previewTrade();
+  update(); 
+  renderPortfolio();
+  
+  stepTimer = setInterval(step, TICK_MS);
+  newsTimer = setInterval(fireNews, NEWS_MS);
+  
+})();
+</script>
+</body>
+</html>
